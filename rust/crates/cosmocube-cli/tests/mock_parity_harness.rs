@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -11,6 +12,15 @@ use mock_anthropic_service::{MockAnthropicService, SCENARIO_PREFIX};
 use serde_json::{json, Value};
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(unix)]
+fn make_executable(script_path: &Path) {
+    let mut permissions = fs::metadata(script_path)
+        .expect("plugin script metadata")
+        .permissions();
+    permissions.set_mode(0o755);
+    fs::set_permissions(script_path, permissions).expect("plugin script should be executable");
+}
 
 #[test]
 #[allow(clippy::too_many_lines)]
@@ -308,17 +318,17 @@ struct ScenarioReport {
 }
 
 fn run_case(case: ScenarioCase, workspace: &HarnessWorkspace, base_url: &str) -> ScenarioRun {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_claw"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_cosmocube"));
     command
         .current_dir(&workspace.root)
         .env_clear()
         .env("ANTHROPIC_API_KEY", "test-parity-key")
         .env("ANTHROPIC_BASE_URL", base_url)
-        .env("CLAW_CONFIG_HOME", &workspace.config_home)
+        .env("COSMOCUBE_CONFIG_HOME", &workspace.config_home)
         .env("HOME", &workspace.home)
-        .env("NO_COLOR", "1")
-        .env("PATH", "/usr/bin:/bin")
-        .args([
+        .env("NO_COLOR", "1");
+    add_platform_process_env(&mut command);
+    command.args([
             "--model",
             "sonnet",
             "--permission-mode",
@@ -345,16 +355,16 @@ fn run_case(case: ScenarioCase, workspace: &HarnessWorkspace, base_url: &str) ->
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("claw should launch");
+            .expect("cosmocube should launch");
         child
             .stdin
             .as_mut()
             .expect("stdin should be piped")
             .write_all(stdin.as_bytes())
             .expect("stdin should write");
-        child.wait_with_output().expect("claw should finish")
+        child.wait_with_output().expect("cosmocube should finish")
     } else {
-        command.output().expect("claw should launch")
+        command.output().expect("cosmocube should launch")
     };
 
     assert_success(&output);
@@ -365,9 +375,24 @@ fn run_case(case: ScenarioCase, workspace: &HarnessWorkspace, base_url: &str) ->
     }
 }
 
+fn add_platform_process_env(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        for key in ["PATH", "Path", "SystemRoot", "WINDIR"] {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        command.env("PATH", "/usr/bin:/bin");
+    }
+}
+
 #[allow(dead_code)]
 fn prepare_auto_compact_fixture(workspace: &HarnessWorkspace) {
-    let sessions_dir = workspace.root.join(".claw").join("sessions");
+    let sessions_dir = workspace.root.join(".cosmocube").join("sessions");
     fs::create_dir_all(&sessions_dir).expect("sessions dir should exist");
 
     // Write a pre-seeded session with 6 messages so auto-compact can remove them
@@ -420,41 +445,59 @@ fn prepare_plugin_fixture(workspace: &HarnessWorkspace) {
     fs::create_dir_all(&tool_dir).expect("plugin tools dir");
     fs::create_dir_all(&manifest_dir).expect("plugin manifest dir");
 
-    let script_path = tool_dir.join("echo-json.sh");
-    fs::write(
-        &script_path,
-        "#!/bin/sh\nINPUT=$(cat)\nprintf '{\"plugin\":\"%s\",\"tool\":\"%s\",\"input\":%s}\\n' \"$CLAWD_PLUGIN_ID\" \"$CLAWD_TOOL_NAME\" \"$INPUT\"\n",
-    )
-    .expect("plugin script should write");
-    let mut permissions = fs::metadata(&script_path)
-        .expect("plugin script metadata")
-        .permissions();
-    permissions.set_mode(0o755);
-    fs::set_permissions(&script_path, permissions).expect("plugin script should be executable");
+    #[cfg(windows)]
+    let tool_command = {
+        let python_path = tool_dir.join("echo-json.py");
+        fs::write(
+            &python_path,
+            "import os, sys\ninput_json = sys.stdin.read()\nprint('{\"plugin\":\"%s\",\"tool\":\"%s\",\"input\":%s}' % (os.environ['COSMOCUBED_PLUGIN_ID'], os.environ['COSMOCUBED_TOOL_NAME'], input_json))\n",
+        )
+        .expect("plugin python script should write");
+        let script_path = tool_dir.join("echo-json.cmd");
+        fs::write(
+            &script_path,
+            "@echo off\r\npython \"%~dp0echo-json.py\"\r\n",
+        )
+        .expect("plugin cmd script should write");
+        "./tools/echo-json.cmd"
+    };
+    #[cfg(not(windows))]
+    let tool_command = {
+        let script_path = tool_dir.join("echo-json.sh");
+        fs::write(
+            &script_path,
+            "#!/bin/sh\nINPUT=$(cat)\nprintf '{\"plugin\":\"%s\",\"tool\":\"%s\",\"input\":%s}\\n' \"$COSMOCUBED_PLUGIN_ID\" \"$COSMOCUBED_TOOL_NAME\" \"$INPUT\"\n",
+        )
+        .expect("plugin script should write");
+        make_executable(&script_path);
+        "./tools/echo-json.sh"
+    };
 
     fs::write(
         manifest_dir.join("plugin.json"),
-        r#"{
+        format!(
+            r#"{{
   "name": "parity-plugin",
   "version": "1.0.0",
   "description": "mock parity plugin",
   "tools": [
-    {
+    {{
       "name": "plugin_echo",
       "description": "Echo JSON input",
-      "inputSchema": {
+      "inputSchema": {{
         "type": "object",
-        "properties": {
-          "message": { "type": "string" }
-        },
+        "properties": {{
+          "message": {{ "type": "string" }}
+        }},
         "required": ["message"],
         "additionalProperties": false
-      },
-      "command": "./tools/echo-json.sh",
+      }},
+      "command": "{tool_command}",
       "requiredPermission": "workspace-write"
-    }
+    }}
   ]
-}"#,
+}}"#
+        ),
     )
     .expect("plugin manifest should write");
 
@@ -500,8 +543,22 @@ fn assert_read_file_roundtrip(workspace: &HarnessWorkspace, run: &ScenarioRun) {
     let output = run.response["tool_results"][0]["output"]
         .as_str()
         .expect("tool output");
-    assert!(output.contains(&workspace.root.join("fixture.txt").display().to_string()));
+    let normalized_output = normalize_path_text(output);
+    let expected_path =
+        normalize_path_text(&workspace.root.join("fixture.txt").display().to_string());
+    assert!(
+        normalized_output.contains(&expected_path),
+        "expected tool output to contain path {expected_path:?}, got {normalized_output:?}"
+    );
     assert!(output.contains("alpha parity line"));
+}
+
+fn normalize_path_text(value: &str) -> String {
+    let mut normalized = value.replace('\\', "/");
+    while normalized.contains("//") {
+        normalized = normalized.replace("//", "/");
+    }
+    normalized
 }
 
 fn assert_grep_chunk_assembly(_: &HarnessWorkspace, run: &ScenarioRun) {
@@ -532,10 +589,10 @@ fn assert_write_file_allowed(workspace: &HarnessWorkspace, run: &ScenarioRun) {
         run.response["tool_uses"][0]["name"],
         Value::String("write_file".to_string())
     );
-    assert!(run.response["message"]
-        .as_str()
-        .expect("message text")
-        .contains("generated/output.txt"));
+    assert!(normalize_path_text(
+        run.response["message"].as_str().expect("message text")
+    )
+    .contains("generated/output.txt"));
     let generated = workspace.root.join("generated").join("output.txt");
     let contents = fs::read_to_string(&generated).expect("generated file should exist");
     assert_eq!(contents, "created by mock service\n");
@@ -877,7 +934,7 @@ fn unique_temp_dir(label: &str) -> PathBuf {
         .as_millis();
     let counter = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     std::env::temp_dir().join(format!(
-        "claw-mock-parity-{label}-{}-{millis}-{counter}",
+        "cosmocube-mock-parity-{label}-{}-{millis}-{counter}",
         std::process::id()
     ))
 }

@@ -13,12 +13,6 @@ static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 fn compact_flag_prints_only_final_assistant_text_without_tool_call_details() {
     // given a workspace pointed at the mock Anthropic service and a fixture file
     // that the read_file_roundtrip scenario will fetch through a tool call
-    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime should build");
-    let server = runtime
-        .block_on(MockAnthropicService::spawn())
-        .expect("mock service should start");
-    let base_url = server.base_url();
-
     let workspace = unique_temp_dir("compact-read-file");
     let config_home = workspace.join("config-home");
     let home = workspace.join("home");
@@ -27,24 +21,38 @@ fn compact_flag_prints_only_final_assistant_text_without_tool_call_details() {
     fs::create_dir_all(&home).expect("home should exist");
     fs::write(workspace.join("fixture.txt"), "alpha parity line\n").expect("fixture should write");
 
-    // when we run claw in compact text mode against a tool-using scenario
+    // when we run cosmocube in compact text mode against a tool-using scenario
     let prompt = format!("{SCENARIO_PREFIX}read_file_roundtrip");
-    let output = run_claw(
-        &workspace,
-        &config_home,
-        &home,
-        &base_url,
-        &[
-            "--model",
-            "sonnet",
-            "--permission-mode",
-            "read-only",
-            "--allowedTools",
-            "read_file",
-            "--compact",
-            &prompt,
-        ],
-    );
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime should build");
+    let output = runtime.block_on(async {
+        let server = MockAnthropicService::spawn()
+            .await
+            .expect("mock service should start");
+        let base_url = server.base_url();
+        let workspace_for_run = workspace.clone();
+        let config_home_for_run = config_home.clone();
+        let home_for_run = home.clone();
+        tokio::task::spawn_blocking(move || {
+            run_cosmocube(
+                &workspace_for_run,
+                &config_home_for_run,
+                &home_for_run,
+                &base_url,
+                &[
+                    "--model",
+                    "sonnet",
+                    "--permission-mode",
+                    "read-only",
+                    "--allowedTools",
+                    "read_file",
+                    "--compact",
+                    &prompt,
+                ],
+            )
+        })
+        .await
+        .expect("cosmocube task should finish")
+    });
 
     // then the command exits successfully and stdout contains exactly the final
     // assistant text with no tool call IDs, JSON envelopes, or spinner output
@@ -80,12 +88,6 @@ fn compact_flag_prints_only_final_assistant_text_without_tool_call_details() {
 fn compact_flag_streaming_text_only_emits_final_message_text() {
     // given a workspace pointed at the mock Anthropic service running the
     // streaming_text scenario which only emits a single assistant text block
-    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime should build");
-    let server = runtime
-        .block_on(MockAnthropicService::spawn())
-        .expect("mock service should start");
-    let base_url = server.base_url();
-
     let workspace = unique_temp_dir("compact-streaming-text");
     let config_home = workspace.join("config-home");
     let home = workspace.join("home");
@@ -93,22 +95,36 @@ fn compact_flag_streaming_text_only_emits_final_message_text() {
     fs::create_dir_all(&config_home).expect("config home should exist");
     fs::create_dir_all(&home).expect("home should exist");
 
-    // when we invoke claw with --compact for the streaming text scenario
+    // when we invoke cosmocube with --compact for the streaming text scenario
     let prompt = format!("{SCENARIO_PREFIX}streaming_text");
-    let output = run_claw(
-        &workspace,
-        &config_home,
-        &home,
-        &base_url,
-        &[
-            "--model",
-            "sonnet",
-            "--permission-mode",
-            "read-only",
-            "--compact",
-            &prompt,
-        ],
-    );
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime should build");
+    let output = runtime.block_on(async {
+        let server = MockAnthropicService::spawn()
+            .await
+            .expect("mock service should start");
+        let base_url = server.base_url();
+        let workspace_for_run = workspace.clone();
+        let config_home_for_run = config_home.clone();
+        let home_for_run = home.clone();
+        tokio::task::spawn_blocking(move || {
+            run_cosmocube(
+                &workspace_for_run,
+                &config_home_for_run,
+                &home_for_run,
+                &base_url,
+                &[
+                    "--model",
+                    "sonnet",
+                    "--permission-mode",
+                    "read-only",
+                    "--compact",
+                    &prompt,
+                ],
+            )
+        })
+        .await
+        .expect("cosmocube task should finish")
+    });
 
     // then stdout should be exactly the assistant text followed by a newline
     assert!(
@@ -128,12 +144,6 @@ fn compact_flag_streaming_text_only_emits_final_message_text() {
 
 #[test]
 fn compact_flag_with_json_output_emits_structured_json() {
-    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime should build");
-    let server = runtime
-        .block_on(MockAnthropicService::spawn())
-        .expect("mock service should start");
-    let base_url = server.base_url();
-
     let workspace = unique_temp_dir("compact-json");
     let config_home = workspace.join("config-home");
     let home = workspace.join("home");
@@ -142,22 +152,36 @@ fn compact_flag_with_json_output_emits_structured_json() {
     fs::create_dir_all(&home).expect("home should exist");
 
     let prompt = format!("{SCENARIO_PREFIX}streaming_text");
-    let output = run_claw(
-        &workspace,
-        &config_home,
-        &home,
-        &base_url,
-        &[
-            "--model",
-            "sonnet",
-            "--permission-mode",
-            "read-only",
-            "--output-format",
-            "json",
-            "--compact",
-            &prompt,
-        ],
-    );
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime should build");
+    let output = runtime.block_on(async {
+        let server = MockAnthropicService::spawn()
+            .await
+            .expect("mock service should start");
+        let base_url = server.base_url();
+        let workspace_for_run = workspace.clone();
+        let config_home_for_run = config_home.clone();
+        let home_for_run = home.clone();
+        tokio::task::spawn_blocking(move || {
+            run_cosmocube(
+                &workspace_for_run,
+                &config_home_for_run,
+                &home_for_run,
+                &base_url,
+                &[
+                    "--model",
+                    "sonnet",
+                    "--permission-mode",
+                    "read-only",
+                    "--output-format",
+                    "json",
+                    "--compact",
+                    &prompt,
+                ],
+            )
+        })
+        .await
+        .expect("cosmocube task should finish")
+    });
 
     assert!(
         output.status.success(),
@@ -183,25 +207,40 @@ stderr:
     fs::remove_dir_all(&workspace).expect("workspace cleanup should succeed");
 }
 
-fn run_claw(
+fn run_cosmocube(
     cwd: &std::path::Path,
     config_home: &std::path::Path,
     home: &std::path::Path,
     base_url: &str,
     args: &[&str],
 ) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_claw"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_cosmocube"));
     command
         .current_dir(cwd)
         .env_clear()
         .env("ANTHROPIC_API_KEY", "test-compact-key")
         .env("ANTHROPIC_BASE_URL", base_url)
-        .env("CLAW_CONFIG_HOME", config_home)
+        .env("COSMOCUBE_CONFIG_HOME", config_home)
         .env("HOME", home)
-        .env("NO_COLOR", "1")
-        .env("PATH", "/usr/bin:/bin")
-        .args(args);
-    command.output().expect("claw should launch")
+        .env("NO_COLOR", "1");
+    add_platform_process_env(&mut command);
+    command.args(args);
+    command.output().expect("cosmocube should launch")
+}
+
+fn add_platform_process_env(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        for key in ["PATH", "Path", "SystemRoot", "WINDIR"] {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        command.env("PATH", "/usr/bin:/bin");
+    }
 }
 
 fn unique_temp_dir(label: &str) -> PathBuf {
@@ -211,7 +250,7 @@ fn unique_temp_dir(label: &str) -> PathBuf {
         .as_millis();
     let counter = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     std::env::temp_dir().join(format!(
-        "claw-compact-{label}-{}-{millis}-{counter}",
+        "cosmocube-compact-{label}-{}-{millis}-{counter}",
         std::process::id()
     ))
 }

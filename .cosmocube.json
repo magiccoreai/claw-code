@@ -1,0 +1,6 @@
+{
+  "model": "qwen/qwen3-coder-plus",
+  "aliases": {
+    "quick": "qwen/qwen3-coder-plus"
+  }
+}

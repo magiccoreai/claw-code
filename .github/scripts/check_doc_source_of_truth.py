@@ -17,12 +17,12 @@ FILES = [
 FILES.extend(sorted((ROOT / 'docs').rglob('*.md')) if (ROOT / 'docs').exists() else [])
 
 FORBIDDEN = {
-    r'github\.com/Yeachan-Heo/claw-code(?!-parity)': 'replace old claw-code GitHub links with ultraworkers/claw-code',
-    r'github\.com/code-yeongyu/claw-code': 'replace stale alternate claw-code GitHub links with ultraworkers/claw-code',
+    r'github\.com/Yeachan-Heo/cosmocube(?!-parity)': 'replace old cosmocube GitHub links with ultraworkers/cosmocube',
+    r'github\.com/code-yeongyu/cosmocube': 'replace stale alternate cosmocube GitHub links with ultraworkers/cosmocube',
     r'discord\.gg/6ztZB9jvWq': 'replace the stale UltraWorkers Discord invite with the current invite',
-    r'api\.star-history\.com/svg\?repos=Yeachan-Heo/claw-code': 'update star-history embeds to ultraworkers/claw-code',
-    r'star-history\.com/#Yeachan-Heo/claw-code': 'update star-history links to ultraworkers/claw-code',
-    r'assets/clawd-hero\.jpeg': 'rename stale hero asset references to assets/claw-hero.jpeg',
+    r'api\.star-history\.com/svg\?repos=Yeachan-Heo/cosmocube': 'update star-history embeds to ultraworkers/cosmocube',
+    r'star-history\.com/#Yeachan-Heo/cosmocube': 'update star-history links to ultraworkers/cosmocube',
+    r'assets/cosmocubed-hero\.jpeg': 'rename stale hero asset references to assets/cosmocube-hero.jpeg',
     r'assets/instructkr\.png': 'remove stale instructkr image references',
 }
 

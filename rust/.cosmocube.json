@@ -1,4 +1,5 @@
 {
+  "model": "qwen/qwen3-coder-plus",
   "permissions": {
     "defaultMode": "dontAsk"
   }

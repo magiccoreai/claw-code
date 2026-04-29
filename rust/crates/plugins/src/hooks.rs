@@ -1,4 +1,5 @@
 use std::ffi::OsStr;
+#[cfg(not(windows))]
 use std::path::Path;
 use std::process::Command;
 
@@ -402,7 +403,15 @@ mod tests {
         fs::create_dir_all(root.join(".claude-plugin")).expect("manifest dir");
         fs::create_dir_all(root.join("hooks")).expect("hooks dir");
 
-        let pre_path = root.join("hooks").join("pre.sh");
+        #[cfg(windows)]
+        let (pre_script, post_script, failure_script) = ("pre.cmd", "post.cmd", "failure.cmd");
+        #[cfg(not(windows))]
+        let (pre_script, post_script, failure_script) = ("pre.sh", "post.sh", "failure.sh");
+
+        let pre_path = root.join("hooks").join(pre_script);
+        #[cfg(windows)]
+        fs::write(&pre_path, format!("@echo {pre_message}\r\n")).expect("write pre hook");
+        #[cfg(not(windows))]
         fs::write(
             &pre_path,
             format!("#!/bin/sh\nprintf '%s\\n' '{pre_message}'\n"),
@@ -410,7 +419,10 @@ mod tests {
         .expect("write pre hook");
         make_executable(&pre_path);
 
-        let post_path = root.join("hooks").join("post.sh");
+        let post_path = root.join("hooks").join(post_script);
+        #[cfg(windows)]
+        fs::write(&post_path, format!("@echo {post_message}\r\n")).expect("write post hook");
+        #[cfg(not(windows))]
         fs::write(
             &post_path,
             format!("#!/bin/sh\nprintf '%s\\n' '{post_message}'\n"),
@@ -418,7 +430,11 @@ mod tests {
         .expect("write post hook");
         make_executable(&post_path);
 
-        let failure_path = root.join("hooks").join("failure.sh");
+        let failure_path = root.join("hooks").join(failure_script);
+        #[cfg(windows)]
+        fs::write(&failure_path, format!("@echo {failure_message}\r\n"))
+            .expect("write failure hook");
+        #[cfg(not(windows))]
         fs::write(
             &failure_path,
             format!("#!/bin/sh\nprintf '%s\\n' '{failure_message}'\n"),
@@ -428,7 +444,7 @@ mod tests {
         fs::write(
             root.join(".claude-plugin").join("plugin.json"),
             format!(
-                "{{\n  \"name\": \"{name}\",\n  \"version\": \"1.0.0\",\n  \"description\": \"hook plugin\",\n  \"hooks\": {{\n    \"PreToolUse\": [\"./hooks/pre.sh\"],\n    \"PostToolUse\": [\"./hooks/post.sh\"],\n    \"PostToolUseFailure\": [\"./hooks/failure.sh\"]\n  }}\n}}"
+                "{{\n  \"name\": \"{name}\",\n  \"version\": \"1.0.0\",\n  \"description\": \"hook plugin\",\n  \"hooks\": {{\n    \"PreToolUse\": [\"./hooks/{pre_script}\"],\n    \"PostToolUse\": [\"./hooks/{post_script}\"],\n    \"PostToolUseFailure\": [\"./hooks/{failure_script}\"]\n  }}\n}}"
             ),
         )
         .expect("write plugin manifest");
@@ -498,8 +514,12 @@ mod tests {
     #[test]
     fn pre_tool_use_denies_when_plugin_hook_exits_two() {
         // given
+        #[cfg(windows)]
+        let pre_tool_use = vec!["echo blocked by plugin& exit /b 2".to_string()];
+        #[cfg(not(windows))]
+        let pre_tool_use = vec!["printf 'blocked by plugin'; exit 2".to_string()];
         let runner = HookRunner::new(crate::PluginHooks {
-            pre_tool_use: vec!["printf 'blocked by plugin'; exit 2".to_string()],
+            pre_tool_use,
             post_tool_use: Vec::new(),
             post_tool_use_failure: Vec::new(),
         });
@@ -515,11 +535,18 @@ mod tests {
     #[test]
     fn propagates_plugin_hook_failures() {
         // given
+        #[cfg(windows)]
+        let pre_tool_use = vec![
+            "echo broken plugin hook& exit /b 1".to_string(),
+            "echo later plugin hook".to_string(),
+        ];
+        #[cfg(not(windows))]
+        let pre_tool_use = vec![
+            "printf 'broken plugin hook'; exit 1".to_string(),
+            "printf 'later plugin hook'".to_string(),
+        ];
         let runner = HookRunner::new(crate::PluginHooks {
-            pre_tool_use: vec![
-                "printf 'broken plugin hook'; exit 1".to_string(),
-                "printf 'later plugin hook'".to_string(),
-            ],
+            pre_tool_use,
             post_tool_use: Vec::new(),
             post_tool_use_failure: Vec::new(),
         });
